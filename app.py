@@ -475,9 +475,9 @@ def attendance_page(
         .all()
     )
 
-    # Existing attendance for this date: set of (student_id, subject_id)
-    present_pairs = {
-        (a.student_id, a.subject_id)
+    # Existing attendance for this date: set of "student_id_subject_id" strings
+    present_keys = {
+        f"{a.student_id}_{a.subject_id}"
         for a in db.query(Attendance).filter(Attendance.date == view_date).all()
     }
 
@@ -487,7 +487,7 @@ def attendance_page(
             "request": request,
             "students": students,
             "view_date": view_date,
-            "present_pairs": present_pairs,
+            "present_keys": present_keys,
             "message": message,
             "error": error,
         },

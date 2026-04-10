@@ -34,7 +34,7 @@
         {% for ss in s.student_subjects|sort(attribute='subject.name') %}
         <label class="flex items-center gap-2 cursor-pointer text-sm hover:bg-gray-50 px-2 py-1 rounded">
           <input type="checkbox" name="att_{{ s.id }}_{{ ss.subject_id }}" value="1"
-                 {{ "checked" if (s.id, ss.subject_id) in present_pairs else "" }}
+                 {{ "checked" if (s.id|string ~ "_" ~ ss.subject_id|string) in present_keys else "" }}
                  class="h-4 w-4 text-green-600 rounded">
           <span class="text-gray-700">{{ ss.subject.name }}</span>
           <span class="text-xs text-gray-400">Rs {{ "%.0f"|format(ss.monthly_fee) }}/mo</span>
