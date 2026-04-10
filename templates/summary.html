@@ -40,6 +40,8 @@
       <tr>
         <th class="text-left px-4 py-3 font-semibold text-gray-600">Student</th>
         <th class="text-center px-2 py-3 font-semibold text-gray-600">Classes</th>
+        <th class="text-right px-2 py-3 font-semibold text-gray-600">Fee</th>
+        <th class="text-right px-2 py-3 font-semibold text-gray-600">Deduct</th>
         <th class="text-right px-2 py-3 font-semibold text-gray-600">Dues</th>
         <th class="text-right px-2 py-3 font-semibold text-gray-600">Paid</th>
         <th class="text-right px-4 py-3 font-semibold text-gray-600">Balance</th>
@@ -54,6 +56,8 @@
           <div class="text-xs text-gray-400">{{ row.subjects }}</div>
         </td>
         <td class="text-center px-2 py-3 text-gray-700">{{ row.classes }}</td>
+        <td class="text-right px-2 py-3 text-gray-700">{{ "%.0f"|format(row.monthly_fee) }}</td>
+        <td class="text-right px-2 py-3 text-red-500">{% if row.deductions > 0 %}-{{ "%.0f"|format(row.deductions) }}{% else %}0{% endif %}</td>
         <td class="text-right px-2 py-3 text-gray-700">{{ "%.0f"|format(row.dues) }}</td>
         <td class="text-right px-2 py-3 text-green-600">{{ "%.0f"|format(row.paid) }}</td>
         <td class="text-right px-4 py-3 font-bold {{ 'text-red-600' if row.balance > 0 else 'text-green-600' }}">
@@ -66,6 +70,8 @@
       <tr>
         <td class="px-4 py-3 text-gray-700">Total</td>
         <td class="text-center px-2 py-3"></td>
+        <td class="text-right px-2 py-3"></td>
+        <td class="text-right px-2 py-3"></td>
         <td class="text-right px-2 py-3 text-gray-700">{{ "%.0f"|format(grand_dues) }}</td>
         <td class="text-right px-2 py-3 text-green-600">{{ "%.0f"|format(grand_paid) }}</td>
         <td class="text-right px-4 py-3 {{ 'text-red-600' if grand_balance > 0 else 'text-green-600' }}">

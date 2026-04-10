@@ -5,9 +5,9 @@ A simple home tuition tracker built for managing students, per-subject attendanc
 ## Features
 
 - **Subject Management** -- Define shared subjects (Math, English, Hindi, etc.)
-- **Student Management** -- Add students and enrol them in subjects with per-subject fees
+- **Student Management** -- Add students and enrol them in subjects with monthly fees
 - **Daily Attendance by Subject** -- Mark which subject each student attended on a given day
-- **Payment Tracking** -- Record payments, calculate per-subject dues, and view balance
+- **Payment Tracking** -- Monthly fees with automatic deductions for absent days
 - **Monthly Summary** -- Overview of all students with classes attended, dues, payments, and balance
 - **Mobile-Friendly** -- Responsive design that works on phone browsers
 
@@ -69,7 +69,7 @@ tutiontrack/
 │   └── style.css           # Custom CSS (minimal -- Tailwind handles most)
 ├── tests/
 │   ├── conftest.py         # Test fixtures (in-memory DB, client)
-│   └── test_app.py         # Full test suite (62 tests)
+│   └── test_app.py         # Full test suite (64 tests)
 └── specs/                  # Specification artifacts (spec-driven dev)
 ```
 
@@ -79,40 +79,46 @@ Five tables:
 
 - **Subject** -- `name` (unique), `is_active`
 - **Student** -- `name`, `is_active`, `created_at`
-- **StudentSubject** -- `student_id`, `subject_id`, `fee_per_session` (Decimal) -- links students to subjects with per-subject rates
+- **StudentSubject** -- `student_id`, `subject_id`, `monthly_fee` (Decimal) -- links students to subjects with monthly rates
 - **Attendance** -- `student_id`, `subject_id`, `date` (unique per student+subject per day)
 - **Payment** -- `student_id`, `amount` (Decimal), `date`, `note`, `created_at`
 
 ## How It Works
 
 1. **Add subjects** (Math, English, Hindi, etc.) -- these are shared across all students
-2. **Add students** and enrol them in subjects with per-subject fees
+2. **Add students** and enrol them in subjects with monthly fees
 3. **Mark attendance daily** -- for each student, check the subject(s) they attended
-4. **View any student's profile** to see the monthly calendar, per-subject dues breakdown, and payment history
+4. **View any student's profile** to see the monthly calendar, deduction breakdown, and payment history
 5. **Record payments** directly on the student detail page
 6. **Check the monthly summary** to see totals across all students
 
 ### Dues Calculation
 
 ```
-Per-Subject Dues  = Subject Classes Attended This Month  x  Subject Fee
-Total Monthly Dues = Sum of Per-Subject Dues
+Total Class Days  = Days the subject's class was held this month (auto-counted from attendance)
+Absent Days       = Total Class Days  -  Student's Attended Days
+Per-Day Rate      = Monthly Fee  /  Total Class Days
+Deduction         = Absent Days  x  Per-Day Rate
+Net Subject Dues  = Monthly Fee  -  Deduction
+Total Monthly Dues = Sum of Net Subject Dues
 Balance           = Total Monthly Dues  -  Payments This Month
 ```
 
-**Example**: Aarav takes Math (Rs 500) and English (Rs 600).
-In April he attended 5 Math classes and 3 English classes.
-- Math dues: 5 x 500 = Rs 2,500
-- English dues: 3 x 600 = Rs 1,800
-- Total dues: Rs 4,300
-- If he paid Rs 3,000, balance = Rs 1,300
+**Example**: Aarav takes Math (Rs 5,000/mo) and English (Rs 6,000/mo).
+This month there were 12 Math classes and 10 English classes.
+Aarav attended 12 Math (no absences) and 8 English (2 absent).
+- Math: Rs 5,000 (full fee, no deduction)
+- English deduction: 6,000/10 x 2 = Rs 1,200. Net = Rs 4,800
+- Total dues: Rs 9,800
+- If he paid Rs 5,000, balance = Rs 4,800
 
 ## Assumptions
 
 - Single user (no authentication)
 - Under 10 students
 - Indian Rupees (display label only)
-- Fee is per subject per session (different subjects can have different rates)
+- Fee is per subject per month (different subjects can have different monthly rates)
+- If a student misses a class, the proportional per-day amount is deducted from the monthly fee
 - A student typically takes one subject per day but can take multiple
 - "Month" = calendar month
 - Runs on localhost / home network

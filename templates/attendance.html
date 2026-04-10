@@ -37,7 +37,7 @@
                  {{ "checked" if (s.id, ss.subject_id) in present_pairs else "" }}
                  class="h-4 w-4 text-green-600 rounded">
           <span class="text-gray-700">{{ ss.subject.name }}</span>
-          <span class="text-xs text-gray-400">Rs {{ "%.0f"|format(ss.fee_per_session) }}</span>
+          <span class="text-xs text-gray-400">Rs {{ "%.0f"|format(ss.monthly_fee) }}/mo</span>
         </label>
         {% endfor %}
       </div>

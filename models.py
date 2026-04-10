@@ -71,7 +71,7 @@ class StudentSubject(Base):
     subject_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("subjects.id"), nullable=False
     )
-    fee_per_session: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    monthly_fee: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
 
     student: Mapped["Student"] = relationship(back_populates="student_subjects")
     subject: Mapped["Subject"] = relationship(back_populates="student_subjects")

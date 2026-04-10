@@ -37,13 +37,26 @@ def _redirect(url: str, message: str = "") -> RedirectResponse:
 
 
 def _fee_map_for_student(db: Session, student_id: int) -> dict[int, Decimal]:
-    """Return {subject_id: fee_per_session} for a student."""
+    """Return {subject_id: monthly_fee} for a student."""
     rows = (
         db.query(StudentSubject)
         .filter(StudentSubject.student_id == student_id)
         .all()
     )
-    return {r.subject_id: r.fee_per_session for r in rows}
+    return {r.subject_id: r.monthly_fee for r in rows}
+
+
+def _total_class_days(db: Session, subject_id: int, year: int, month: int) -> int:
+    """Count distinct dates a subject had any attendance in a given month."""
+    return (
+        db.query(func.count(func.distinct(Attendance.date)))
+        .filter(
+            Attendance.subject_id == subject_id,
+            extract("year", Attendance.date) == year,
+            extract("month", Attendance.date) == month,
+        )
+        .scalar()
+    ) or 0
 
 
 # ---------------------------------------------------------------------------
@@ -216,7 +229,7 @@ async def student_add(
     db.flush()
 
     for sid, fee in subject_fees:
-        db.add(StudentSubject(student_id=student.id, subject_id=sid, fee_per_session=fee))
+        db.add(StudentSubject(student_id=student.id, subject_id=sid, monthly_fee=fee))
 
     db.commit()
     return _redirect("/", message=f"{name}+added+successfully")
@@ -295,7 +308,7 @@ async def student_edit(
     # Replace subject enrollments
     db.query(StudentSubject).filter(StudentSubject.student_id == student_id).delete()
     for sid, fee in subject_fees:
-        db.add(StudentSubject(student_id=student_id, subject_id=sid, fee_per_session=fee))
+        db.add(StudentSubject(student_id=student_id, subject_id=sid, monthly_fee=fee))
 
     db.commit()
     return _redirect("/", message=f"{name}+updated")
@@ -339,23 +352,33 @@ def student_detail(
     for a in month_attendances:
         subject_counts[a.subject_id] = subject_counts.get(a.subject_id, 0) + 1
 
-    # Calculate dues per subject
+    # Calculate dues per subject (monthly fee minus deductions for absent days)
     subject_breakdowns = []
     total_dues = Decimal("0")
+    total_deductions = Decimal("0")
     # Get subject names
     subject_names = {
         s.id: s.name
         for s in db.query(Subject).filter(Subject.id.in_(list(fee_map.keys()))).all()
     }
-    for sid, fee in fee_map.items():
-        count = subject_counts.get(sid, 0)
-        dues = count * fee
-        total_dues += dues
+    for sid, monthly_fee in fee_map.items():
+        total_classes = _total_class_days(db, sid, view_year, view_month)
+        attended = subject_counts.get(sid, 0)
+        absent = max(0, total_classes - attended)
+        per_day_rate = (monthly_fee / Decimal(total_classes)) if total_classes > 0 else Decimal("0")
+        deduction = absent * per_day_rate
+        net_dues = monthly_fee - deduction
+        total_dues += net_dues
+        total_deductions += deduction
         subject_breakdowns.append({
             "subject_name": subject_names.get(sid, "Unknown"),
-            "count": count,
-            "fee": fee,
-            "dues": dues,
+            "monthly_fee": monthly_fee,
+            "total_classes": total_classes,
+            "attended": attended,
+            "absent": absent,
+            "per_day_rate": per_day_rate,
+            "deduction": deduction,
+            "net_dues": net_dues,
         })
     subject_breakdowns.sort(key=lambda x: x["subject_name"])
 
@@ -408,6 +431,7 @@ def student_detail(
             "day_subjects": day_subjects,
             "classes_count": classes_count,
             "subject_breakdowns": subject_breakdowns,
+            "total_deductions": total_deductions,
             "total_dues": total_dues,
             "total_paid": total_paid,
             "balance": balance,
@@ -618,7 +642,7 @@ def summary_page(
     grand_paid = Decimal("0")
 
     for student in students:
-        fee_map = {ss.subject_id: ss.fee_per_session for ss in student.student_subjects}
+        fee_map = {ss.subject_id: ss.monthly_fee for ss in student.student_subjects}
 
         # Get attendance for this student this month
         attendances = (
@@ -632,11 +656,24 @@ def summary_page(
         )
         classes_count = len(attendances)
 
-        # Calculate dues per subject
-        dues = Decimal("0")
+        # Per-subject attendance counts
+        subject_counts: dict[int, int] = {}
         for a in attendances:
-            fee = fee_map.get(a.subject_id, Decimal("0"))
-            dues += fee
+            subject_counts[a.subject_id] = subject_counts.get(a.subject_id, 0) + 1
+
+        # Calculate dues: monthly fee minus deductions for absent days
+        total_monthly_fee = Decimal("0")
+        dues = Decimal("0")
+        deductions = Decimal("0")
+        for sid, monthly_fee in fee_map.items():
+            total_classes = _total_class_days(db, sid, view_year, view_month)
+            attended = subject_counts.get(sid, 0)
+            absent = max(0, total_classes - attended)
+            per_day = (monthly_fee / Decimal(total_classes)) if total_classes > 0 else Decimal("0")
+            ded = absent * per_day
+            total_monthly_fee += monthly_fee
+            deductions += ded
+            dues += monthly_fee - ded
 
         paid = (
             db.query(func.coalesce(func.sum(Payment.amount), 0))
@@ -658,6 +695,8 @@ def summary_page(
                 "student": student,
                 "subjects": ", ".join(sorted(subject_names)) if subject_names else "-",
                 "classes": classes_count,
+                "monthly_fee": total_monthly_fee,
+                "deductions": deductions,
                 "dues": dues,
                 "paid": paid,
                 "balance": balance,

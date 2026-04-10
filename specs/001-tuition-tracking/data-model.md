@@ -35,14 +35,14 @@ Represents a tuition student managed by the user.
 
 ## Entity: StudentSubject
 
-Links a student to a subject with a per-subject fee. Each student can have one or more subjects, and each subject can have a different rate.
+Links a student to a subject with a monthly fee. Each student can have one or more subjects, and each subject can have a different rate.
 
 | Field | Type | Constraints | Notes |
 |-------|------|-------------|-------|
 | id | Integer | PK, auto-increment | |
 | student_id | Integer | FK->students.id, NOT NULL | |
 | subject_id | Integer | FK->subjects.id, NOT NULL | |
-| fee_per_session | Numeric(10,2) | NOT NULL | Per-session rate for this subject |
+| monthly_fee | Numeric(10,2) | NOT NULL | Monthly rate for this subject |
 
 **Constraints**:
 - `UniqueConstraint("student_id", "subject_id")` -- a student can enrol in a subject only once.
@@ -88,15 +88,19 @@ Student  1──* Payment         (cascade delete-orphan)
 
 | Value | Formula | Context |
 |-------|---------|---------|
-| Subject Dues | `count(attendance for subject in month) x fee_per_session` | Student detail |
-| Total Monthly Dues | `sum(Subject Dues for all enrolled subjects)` | Student detail, summary |
+| Total Class Days | `count(distinct dates with any attendance for subject in month)` | Student detail |
+| Absent Days | `Total Class Days - student's attended days for subject` | Student detail |
+| Per-Day Rate | `monthly_fee / Total Class Days` | Student detail |
+| Deduction | `Absent Days x Per-Day Rate` | Student detail |
+| Subject Net Dues | `monthly_fee - Deduction` | Student detail |
+| Total Monthly Dues | `sum(Subject Net Dues for all enrolled subjects)` | Student detail, summary |
 | Monthly Paid | `sum(payment.amount in month)` | Student detail, summary |
 | Balance | `Total Monthly Dues - Monthly Paid` | Student detail, summary |
 
 ## Design Decisions
 
 - **Separate Subject table** -- subjects are shared across students, enabling consistent naming.
-- **StudentSubject with fee** -- allows different rates per subject per student (e.g. Maths Rs 500 for Aarav but Rs 600 for Priya).
+- **StudentSubject with monthly fee** -- allows different monthly rates per subject per student (e.g. Maths Rs 500/mo for Aarav but Rs 600/mo for Priya).
 - **Attendance includes subject_id** -- tracks *which* subject was attended, not just "present".
 - **Decimal/Numeric** for money -- avoids floating-point rounding errors.
 - **Unique constraints** at database level -- guarantees no duplicate enrolments or attendance.

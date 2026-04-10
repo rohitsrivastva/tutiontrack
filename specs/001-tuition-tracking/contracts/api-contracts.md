@@ -62,12 +62,12 @@ Validation error: 303 redirect to edit page with error.
 | message | string | "" | Flash success message |
 | error | string | "" | Flash error message |
 
-Response: HTML page listing all active students (sorted by name). Each student card shows name and fee per session.
+Response: HTML page listing all active students (sorted by name). Each student card shows name and monthly fees per subject.
 
 ### GET /students/add
 **Add student form.**
 
-Response: HTML form with name and fee_per_session inputs.
+Response: HTML form with name and subject enrolment checkboxes with monthly fee inputs.
 
 ### POST /students/add
 **Create a new student with subject enrolments.**
@@ -76,7 +76,7 @@ Response: HTML form with name and fee_per_session inputs.
 |------------|------|----------|-------|
 | name | string | yes | Trimmed; must be non-empty |
 | subject_{id} | string | yes (at least one) | Checkbox for each enrolled subject |
-| subject_fee_{id} | string | yes (per checked subject) | Must parse to Decimal > 0 |
+| subject_fee_{id} | string | yes (per checked subject) | Monthly fee, must parse to Decimal > 0 |
 
 Success: 303 redirect to `/` with success message.
 Validation error: 303 redirect to `/students/add` with error in query string.
@@ -84,7 +84,7 @@ Validation error: 303 redirect to `/students/add` with error in query string.
 ### GET /students/{student_id}/edit
 **Edit student form.**
 
-Response: HTML form with name input, is_active checkbox, and subject enrolment checkboxes with fee fields. Shows all active subjects; enrolled subjects are pre-checked with existing fees.
+Response: HTML form with name input, is_active checkbox, and subject enrolment checkboxes with monthly fee fields. Shows all active subjects; enrolled subjects are pre-checked with existing fees.
 Not found: 303 redirect to `/`.
 
 ### POST /students/{student_id}/edit
@@ -95,7 +95,7 @@ Not found: 303 redirect to `/`.
 | name | string | yes | Trimmed; must be non-empty |
 | is_active | bool | no | Checkbox -- absent = false |
 | subject_{id} | string | yes (at least one) | Checkbox for each enrolled subject |
-| subject_fee_{id} | string | yes (per checked subject) | Must parse to Decimal > 0 |
+| subject_fee_{id} | string | yes (per checked subject) | Monthly fee, must parse to Decimal > 0 |
 
 Success: 303 redirect to `/` with success message.
 Validation error: 303 redirect to edit page with error.
@@ -112,10 +112,10 @@ Not found: 303 redirect to `/`.
 | error | string | "" | Flash error |
 
 Response: HTML page showing:
-- Student name and enrolled subjects with fees
+- Student name and enrolled subjects with monthly fees
 - Month navigation (prev/next)
 - Monthly stats: total classes, total paid, balance due
-- Per-subject dues breakdown (classes x fee per subject)
+- Per-subject dues breakdown (monthly fee, total classes, attended, absent, deduction, net dues)
 - Calendar grid with attended dates highlighted (hover to see subject)
 - Payment form (amount, date, note)
 - Payment history for the month
@@ -196,7 +196,7 @@ Not found: Graceful — still redirects without error.
 Response: HTML page showing:
 - Month navigation
 - Grand totals: total dues, total paid, overall balance
-- Per-student table: name, classes attended, dues, paid, balance
+- Per-student table: name, classes attended, monthly fee, deductions, net dues, paid, balance
 
 ---
 

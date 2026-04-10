@@ -27,7 +27,7 @@
     <div class="mt-2 flex flex-wrap gap-2">
       {% for ss in s.student_subjects|sort(attribute='subject.name') %}
       <span class="text-xs bg-indigo-50 text-indigo-700 px-2 py-1 rounded">
-        {{ ss.subject.name }} <span class="text-indigo-400">Rs {{ "%.0f"|format(ss.fee_per_session) }}</span>
+        {{ ss.subject.name }} <span class="text-indigo-400">Rs {{ "%.0f"|format(ss.monthly_fee) }}/mo</span>
       </span>
       {% endfor %}
     </div>

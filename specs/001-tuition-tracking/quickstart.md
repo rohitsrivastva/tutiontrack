@@ -24,7 +24,7 @@ The app starts at **http://localhost:8000**. The SQLite database (`tutiontrack.d
 # Install test dependencies
 pip install pytest httpx
 
-# Run the test suite (62 tests)
+# Run the test suite (64 tests)
 pytest tests/ -v
 ```
 
@@ -44,7 +44,7 @@ Tests use an in-memory SQLite database -- they don't touch `tutiontrack.db`.
 1. Click **Students** (home page)
 2. Click **Add Student**
 3. Enter the student's name
-4. Check the subjects they take and enter the per-subject fee (e.g. Maths Rs 500, English Rs 600)
+4. Check the subjects they take and enter the monthly fee per subject (e.g. Maths Rs 500/mo, English Rs 600/mo)
 5. Submit
 
 ### Step 3: Mark Daily Attendance
@@ -69,13 +69,17 @@ Tests use an in-memory SQLite database -- they don't touch `tutiontrack.db`.
 
 ## Test Scenarios
 
-### Scenario: Multi-subject Billing
+### Scenario: Monthly Fee with Absence Deduction
 
 1. Add subjects: Mathematics, English
-2. Add student "Aarav" enrolled in Maths (Rs 500) and English (Rs 600)
-3. Mark attendance: 5 days of Maths, 3 days of English
-4. View student detail -- dues should show: Maths 5 x 500 = 2500, English 3 x 600 = 1800, Total = Rs 4300
-5. Record payment of Rs 3000 -- balance should show Rs 1300
+2. Add student "Aarav" enrolled in Maths (Rs 5000/mo) and English (Rs 6000/mo)
+3. Mark attendance: 5 days of Maths for Aarav, 5 days of Maths for another student, 3 days of English for both
+4. Aarav attends all 5 Maths (no deduction) and 2 of 3 English (1 absent)
+5. View student detail:
+   - Maths: Rs 5000/mo, 5/5 classes, no deduction, net = Rs 5000
+   - English: Rs 6000/mo, 2/3 classes, 1 absent, deduction = 6000/3 = Rs 2000, net = Rs 4000
+   - Total dues = Rs 9000
+6. Record payment of Rs 5000 -- balance should show Rs 4000
 
 ## Project Structure
 
@@ -87,6 +91,6 @@ tutiontrack/
 ├── requirements.txt    # Python dependencies
 ├── templates/          # Jinja2 HTML templates (8 files)
 ├── static/             # CSS (Tailwind via CDN, minimal custom)
-├── tests/              # pytest test suite (62 tests)
+├── tests/              # pytest test suite (64 tests)
 └── specs/              # Specification artifacts
 ```

@@ -10,7 +10,7 @@
     <div class="flex flex-wrap gap-2 mt-1">
       {% for b in subject_breakdowns %}
       <span class="text-xs bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded">
-        {{ b.subject_name }} Rs {{ "%.0f"|format(b.fee) }}
+        {{ b.subject_name }} Rs {{ "%.0f"|format(b.monthly_fee) }}/mo
       </span>
       {% endfor %}
     </div>
@@ -50,14 +50,32 @@
 {% if subject_breakdowns %}
 <div class="bg-white rounded-lg shadow-sm border p-4 mb-4">
   <h2 class="font-semibold text-gray-700 mb-2 text-sm">Subject Breakdown</h2>
-  <div class="space-y-1 text-sm">
+  <div class="space-y-3 text-sm">
     {% for b in subject_breakdowns %}
-    <div class="flex justify-between text-gray-600">
-      <span>{{ b.subject_name }}: {{ b.count }} classes &times; Rs {{ "%.0f"|format(b.fee) }}</span>
-      <span class="font-medium">Rs {{ "%.0f"|format(b.dues) }}</span>
+    <div class="border-b pb-2 last:border-0">
+      <div class="flex justify-between text-gray-800 font-medium">
+        <span>{{ b.subject_name }}</span>
+        <span>Rs {{ "%.0f"|format(b.monthly_fee) }}/mo</span>
+      </div>
+      <div class="flex justify-between text-gray-500 text-xs mt-1">
+        <span>{{ b.attended }}/{{ b.total_classes }} classes attended{% if b.absent > 0 %} ({{ b.absent }} absent){% endif %}</span>
+        {% if b.deduction > 0 %}
+        <span class="text-red-500">- Rs {{ "%.0f"|format(b.deduction) }}</span>
+        {% endif %}
+      </div>
+      <div class="flex justify-between text-gray-700 mt-1">
+        <span>Net dues</span>
+        <span class="font-medium">Rs {{ "%.0f"|format(b.net_dues) }}</span>
+      </div>
     </div>
     {% endfor %}
-    <div class="flex justify-between font-bold text-gray-800 border-t pt-1 mt-1">
+    {% if total_deductions > 0 %}
+    <div class="flex justify-between text-red-600 border-t pt-1">
+      <span>Total Deductions</span>
+      <span>- Rs {{ "%.0f"|format(total_deductions) }}</span>
+    </div>
+    {% endif %}
+    <div class="flex justify-between font-bold text-gray-800 border-t pt-1">
       <span>Total Dues</span>
       <span>Rs {{ "%.0f"|format(total_dues) }}</span>
     </div>

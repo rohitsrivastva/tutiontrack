@@ -35,11 +35,11 @@ Technical decisions and rationale for the implemented solution. The overriding p
 - **Decision**: Tailwind CSS via CDN
 - **Rationale**: Utility-first CSS provides responsive, clean design with zero build tooling. Mobile-responsive via utility classes.
 
-## Decision 7: Subject-based Fee Model
+## Decision 7: Monthly Fee Model with Absence Deductions
 
-- **Decision**: Separate Subject table, StudentSubject join table with per-subject fee, Attendance links to subject
-- **Rationale**: Rates are per subject, not per class. A student can take multiple subjects (Math, English, Hindi) with different fees for each. Attendance tracks which subject was attended to calculate accurate per-subject dues. The StudentSubject table allows the same subject to have different fees for different students.
-- **Alternatives considered**: Single fee per student (doesn't support per-subject rates), fee on Subject table (wouldn't allow student-specific rates)
+- **Decision**: Separate Subject table, StudentSubject join table with monthly fee, Attendance links to subject. Dues = monthly_fee minus deductions for absent days.
+- **Rationale**: Fees are per month, not per session. A student pays a fixed monthly fee per subject. If they miss a class, the proportional per-day amount is deducted from the monthly fee. Total class days per subject are auto-counted from attendance records (typically 12-13 per month). Deduction = (monthly_fee / total_class_days) x absent_days. If the student attends every class, they pay the full monthly fee. The StudentSubject table allows the same subject to have different monthly fees for different students.
+- **Alternatives considered**: Per-session fee model (simpler but doesn't match how tutors charge monthly), fixed deduction per absent day (less fair — doesn't scale with monthly fee)
 
 ## Decision 8: Attendance Model
 

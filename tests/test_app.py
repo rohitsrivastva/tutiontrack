@@ -145,7 +145,7 @@ class TestAddStudent:
         assert student is not None
         subs = db.query(StudentSubject).filter_by(student_id=student.id).all()
         assert len(subs) == 2
-        fees = {s.subject_id: s.fee_per_session for s in subs}
+        fees = {s.subject_id: s.monthly_fee for s in subs}
         assert fees[math.id] == Decimal("500")
         assert fees[english.id] == Decimal("700")
 
@@ -220,7 +220,7 @@ class TestEditStudent:
         # Should now only have Math
         subs = db.query(StudentSubject).filter_by(student_id=sample_student.id).all()
         assert len(subs) == 1
-        assert subs[0].fee_per_session == Decimal("600")
+        assert subs[0].monthly_fee == Decimal("600")
 
     def test_mark_student_inactive(self, client, db, sample_student, two_subjects):
         math, _ = two_subjects
@@ -499,38 +499,89 @@ class TestPayments:
 
 
 class TestDuesCalculation:
-    """Verify dues = sum of (subject_attendance x subject_fee)."""
+    """Verify dues = monthly_fee - deduction for absent days."""
 
-    def test_per_subject_dues(self, client, db, sample_student, two_subjects):
-        """5 Math classes @ Rs 500 + 3 English @ Rs 600 = 2500 + 1800 = 4300."""
+    def test_full_attendance_full_fee(self, client, db, sample_student, two_subjects):
+        """If student attends all classes, dues = full monthly fee.
+        Math Rs 500/mo, English Rs 600/mo. Both attend all 3 Math and 2 English classes.
+        Total dues = 500 + 600 = 1100."""
         math, english = two_subjects
-        for day in range(1, 6):
+        # 3 Math classes (only this student, so total=3, attended=3, no deduction)
+        for day in range(1, 4):
             db.add(Attendance(student_id=sample_student.id, subject_id=math.id, date=date(2026, 4, day)))
-        for day in range(6, 9):
+        # 2 English classes
+        for day in range(4, 6):
             db.add(Attendance(student_id=sample_student.id, subject_id=english.id, date=date(2026, 4, day)))
         db.commit()
 
         resp = client.get(f"/students/{sample_student.id}?month=4&year=2026")
         assert resp.status_code == 200
-        # Should show 4300 total dues
-        assert "4,300" in resp.text or "4300" in resp.text
+        # Full fee: 500 + 600 = 1100
+        assert "1100" in resp.text
+
+    def test_absent_days_deducted(self, client, db, two_students, two_subjects):
+        """s1 misses some Math classes that s2 attended.
+        Math has 5 total class days (s2 attends all 5). s1 attends only 3.
+        s1 Math monthly fee = 500. Absent = 2. Deduction = 500/5*2 = 200. Net = 300.
+        s1 English: 0 total classes => no deduction, full fee 600.
+        Total dues for s1 = 300 + 600 = 900."""
+        s1, s2 = two_students
+        math, english = two_subjects
+        # s2 attends all 5 Math days (establishes 5 total class days)
+        for day in range(1, 6):
+            db.add(Attendance(student_id=s2.id, subject_id=math.id, date=date(2026, 4, day)))
+        # s1 attends only 3 of those 5 Math days
+        for day in range(1, 4):
+            db.add(Attendance(student_id=s1.id, subject_id=math.id, date=date(2026, 4, day)))
+        db.commit()
+
+        resp = client.get(f"/students/{s1.id}?month=4&year=2026")
+        assert resp.status_code == 200
+        # s1 Math: 500 - (500/5*2) = 500 - 200 = 300
+        # s1 English: no classes held, so 600 (full fee, no deduction)
+        # Total = 300 + 600 = 900
+        assert "900" in resp.text
 
     def test_balance_after_partial_payment(self, client, db, sample_student, two_subjects):
-        """5 Math @ 500 = 2500 dues, pay 1000, balance = 1500."""
+        """Full attendance on Math (5 classes), monthly fee 500 => dues 500.
+        Pay 200 => balance = 300."""
         math, _ = two_subjects
         for day in range(1, 6):
             db.add(Attendance(student_id=sample_student.id, subject_id=math.id, date=date(2026, 4, day)))
-        db.add(Payment(student_id=sample_student.id, amount=Decimal("1000"), date=date(2026, 4, 15)))
+        db.add(Payment(student_id=sample_student.id, amount=Decimal("200"), date=date(2026, 4, 15)))
         db.commit()
 
         resp = client.get(f"/students/{sample_student.id}?month=4&year=2026")
         assert resp.status_code == 200
-        assert "1,500" in resp.text or "1500" in resp.text
+        # Math dues = 500 (full attendance), English dues = 600 (no classes held)
+        # Total = 1100, paid 200, balance = 900
+        assert "900" in resp.text
 
-    def test_zero_classes_zero_dues(self, client, sample_student):
+    def test_zero_classes_full_fee(self, client, sample_student):
+        """When no classes held at all, dues = full monthly fee (no deduction possible)."""
         resp = client.get(f"/students/{sample_student.id}?month=4&year=2026")
         assert resp.status_code == 200
-        assert "0" in resp.text
+        # Math 500 + English 600 = 1100 (no classes held, _total_class_days=0, no deduction)
+        assert "1100" in resp.text
+
+    def test_deduction_shown_in_breakdown(self, client, db, two_students, two_subjects):
+        """Verify the deduction amount appears in the subject breakdown."""
+        s1, s2 = two_students
+        math, _ = two_subjects
+        # 4 total Math class days (s2 attends all 4)
+        for day in range(1, 5):
+            db.add(Attendance(student_id=s2.id, subject_id=math.id, date=date(2026, 4, day)))
+        # s1 attends only 2 of 4
+        for day in range(1, 3):
+            db.add(Attendance(student_id=s1.id, subject_id=math.id, date=date(2026, 4, day)))
+        db.commit()
+
+        resp = client.get(f"/students/{s1.id}?month=4&year=2026")
+        assert resp.status_code == 200
+        # s1 Math: absent 2 days, deduction = 500/4*2 = 250
+        assert "2/4" in resp.text  # attended/total
+        assert "2 absent" in resp.text
+        assert "250" in resp.text  # deduction amount
 
 
 class TestSummaryPage:
@@ -552,24 +603,28 @@ class TestSummaryPage:
         assert "January" in resp.text
 
     def test_summary_grand_totals(self, client, db, two_students, two_subjects):
-        """s1: 3 Math @ 500 = 1500, paid 500; s2: 2 Math @ 750 = 1500, paid 1500."""
+        """s1: Math 500/mo, English 600/mo. s2: Math 750/mo.
+        s1 attends 3 Math, s2 attends 3 Math (so total Math class days = 3).
+        Both have full attendance so no deductions.
+        s1 dues: 500 + 600 = 1100, paid 500 => balance 600.
+        s2 dues: 750, paid 750 => balance 0.
+        Grand dues = 1850, grand paid = 1250."""
         s1, s2 = two_students
         math, _ = two_subjects
         for day in range(1, 4):
             db.add(Attendance(student_id=s1.id, subject_id=math.id, date=date(2026, 4, day)))
-        db.add(Payment(student_id=s1.id, amount=Decimal("500"), date=date(2026, 4, 10)))
-        for day in range(1, 3):
             db.add(Attendance(student_id=s2.id, subject_id=math.id, date=date(2026, 4, day)))
-        db.add(Payment(student_id=s2.id, amount=Decimal("1500"), date=date(2026, 4, 10)))
+        db.add(Payment(student_id=s1.id, amount=Decimal("500"), date=date(2026, 4, 10)))
+        db.add(Payment(student_id=s2.id, amount=Decimal("750"), date=date(2026, 4, 10)))
         db.commit()
 
         resp = client.get("/summary?month=4&year=2026")
         assert resp.status_code == 200
         text = resp.text
-        # Grand dues: 1500 + 1500 = 3000
-        assert "3,000" in text or "3000" in text
-        # Grand paid: 500 + 1500 = 2000
-        assert "2,000" in text or "2000" in text
+        # Grand dues: 1100 + 750 = 1850
+        assert "1850" in text
+        # Grand paid: 500 + 750 = 1250
+        assert "1250" in text
 
     def test_summary_hides_inactive(self, client, db, two_students):
         s1, s2 = two_students
@@ -601,7 +656,7 @@ class TestEdgeCases:
         assert payment is not None
         assert payment.note is None
 
-    def test_decimal_precision_in_subject_fee(self, client, db, math):
+    def test_decimal_precision_in_monthly_fee(self, client, db, math):
         client.post(
             "/students/add",
             data={
@@ -612,7 +667,7 @@ class TestEdgeCases:
         )
         student = db.query(Student).first()
         ss = db.query(StudentSubject).filter_by(student_id=student.id).first()
-        assert ss.fee_per_session == Decimal("499.99")
+        assert ss.monthly_fee == Decimal("499.99")
 
     def test_different_months_isolated(self, client, db, sample_student, two_subjects):
         math, _ = two_subjects

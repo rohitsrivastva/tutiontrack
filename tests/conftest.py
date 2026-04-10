@@ -90,13 +90,13 @@ def two_subjects(db) -> tuple[Subject, Subject]:
 
 @pytest.fixture()
 def sample_student(db, two_subjects) -> Student:
-    """Create a student enrolled in Math (Rs 500) and English (Rs 600)."""
+    """Create a student enrolled in Math (Rs 500/mo) and English (Rs 600/mo)."""
     math_subj, eng_subj = two_subjects
     student = Student(name="Aarav Sharma")
     db.add(student)
     db.flush()
-    db.add(StudentSubject(student_id=student.id, subject_id=math_subj.id, fee_per_session=500))
-    db.add(StudentSubject(student_id=student.id, subject_id=eng_subj.id, fee_per_session=600))
+    db.add(StudentSubject(student_id=student.id, subject_id=math_subj.id, monthly_fee=500))
+    db.add(StudentSubject(student_id=student.id, subject_id=eng_subj.id, monthly_fee=600))
     db.commit()
     db.refresh(student)
     return student
@@ -110,9 +110,9 @@ def two_students(db, two_subjects) -> tuple[Student, Student]:
     s2 = Student(name="Priya Patel")
     db.add_all([s1, s2])
     db.flush()
-    db.add(StudentSubject(student_id=s1.id, subject_id=math_subj.id, fee_per_session=500))
-    db.add(StudentSubject(student_id=s1.id, subject_id=eng_subj.id, fee_per_session=600))
-    db.add(StudentSubject(student_id=s2.id, subject_id=math_subj.id, fee_per_session=750))
+    db.add(StudentSubject(student_id=s1.id, subject_id=math_subj.id, monthly_fee=500))
+    db.add(StudentSubject(student_id=s1.id, subject_id=eng_subj.id, monthly_fee=600))
+    db.add(StudentSubject(student_id=s2.id, subject_id=math_subj.id, monthly_fee=750))
     db.commit()
     db.refresh(s1)
     db.refresh(s2)
