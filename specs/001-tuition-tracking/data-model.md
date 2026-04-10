@@ -1,6 +1,21 @@
 # Data Model: TutionTrack
 
-Three tables in a SQLite database. Uses SQLAlchemy 2.x ORM with `Numeric(10,2)` (Python `Decimal`) for all monetary fields to prevent floating-point errors.
+Five tables in a SQLite database. Uses SQLAlchemy 2.x ORM with `Numeric(10,2)` (Python `Decimal`) for all monetary fields to prevent floating-point errors.
+
+## Entity: Subject
+
+Represents a subject that can be taught (shared across all students).
+
+| Field | Type | Constraints | Notes |
+|-------|------|-------------|-------|
+| id | Integer | PK, auto-increment | |
+| name | String(255) | UNIQUE, NOT NULL | e.g. "Mathematics", "English" |
+| is_active | Boolean | NOT NULL, default=true | Hide from forms when deactivated |
+| created_at | DateTime | NOT NULL, server default now() | |
+
+**Relationships**:
+- `student_subjects` -> StudentSubject (one-to-many, cascade delete)
+- `attendances` -> Attendance (one-to-many, cascade delete)
 
 ## Entity: Student
 
@@ -10,32 +25,41 @@ Represents a tuition student managed by the user.
 |-------|------|-------------|-------|
 | id | Integer | PK, auto-increment | |
 | name | String(255) | NOT NULL | Full name of the student |
-| fee_per_session | Numeric(10,2) | NOT NULL | Per-class fee in Rs |
 | is_active | Boolean | NOT NULL, default=true | Soft-delete flag |
 | created_at | DateTime | NOT NULL, server default now() | |
 
 **Relationships**:
-- `attendances` → Attendance (one-to-many, cascade delete)
-- `payments` → Payment (one-to-many, cascade delete)
+- `student_subjects` -> StudentSubject (one-to-many, cascade delete)
+- `attendances` -> Attendance (one-to-many, cascade delete)
+- `payments` -> Payment (one-to-many, cascade delete)
 
-**State Transitions**:
-- `is_active`: true → false (mark inactive via edit form)
-- `is_active`: false → true (reactivate via edit form)
+## Entity: StudentSubject
 
-## Entity: Attendance
-
-Records that a student was present on a specific date.
+Links a student to a subject with a per-subject fee. Each student can have one or more subjects, and each subject can have a different rate.
 
 | Field | Type | Constraints | Notes |
 |-------|------|-------------|-------|
 | id | Integer | PK, auto-increment | |
-| student_id | Integer | FK→students.id, NOT NULL | |
+| student_id | Integer | FK->students.id, NOT NULL | |
+| subject_id | Integer | FK->subjects.id, NOT NULL | |
+| fee_per_session | Numeric(10,2) | NOT NULL | Per-session rate for this subject |
+
+**Constraints**:
+- `UniqueConstraint("student_id", "subject_id")` -- a student can enrol in a subject only once.
+
+## Entity: Attendance
+
+Records that a student attended a specific subject on a specific date.
+
+| Field | Type | Constraints | Notes |
+|-------|------|-------------|-------|
+| id | Integer | PK, auto-increment | |
+| student_id | Integer | FK->students.id, NOT NULL | |
+| subject_id | Integer | FK->subjects.id, NOT NULL | |
 | date | Date | NOT NULL | Day the student attended |
 
 **Constraints**:
-- `UniqueConstraint("student_id", "date")` — prevents marking the same student present twice on the same day.
-
-**Relationship**: `student` → Student (many-to-one)
+- `UniqueConstraint("student_id", "subject_id", "date")` -- prevents marking the same student present for the same subject twice on the same day. A student *can* attend multiple subjects on the same day.
 
 ## Entity: Payment
 
@@ -44,37 +68,36 @@ Records a monetary payment made by a student.
 | Field | Type | Constraints | Notes |
 |-------|------|-------------|-------|
 | id | Integer | PK, auto-increment | |
-| student_id | Integer | FK→students.id, NOT NULL | |
+| student_id | Integer | FK->students.id, NOT NULL | |
 | amount | Numeric(10,2) | NOT NULL, > 0 | Payment amount in Rs |
 | date | Date | NOT NULL | Date payment was made |
 | note | Text | nullable | Optional description |
 | created_at | DateTime | NOT NULL, server default now() | |
 
-**Relationship**: `student` → Student (many-to-one)
-
 ## Relationships
 
 ```
-Student 1──* Attendance  (cascade delete-orphan)
-Student 1──* Payment     (cascade delete-orphan)
+Subject  1──* StudentSubject
+Subject  1──* Attendance
+Student  1──* StudentSubject  (cascade delete-orphan)
+Student  1──* Attendance      (cascade delete-orphan)
+Student  1──* Payment         (cascade delete-orphan)
 ```
-
-When a student is deleted, all their attendance records and payments are automatically removed.
 
 ## Computed Values (Application Layer)
 
-These values are not stored in the database — they are calculated at query time:
-
 | Value | Formula | Context |
 |-------|---------|---------|
-| Monthly Dues | `count(attendance in month) × fee_per_session` | Student detail, summary |
+| Subject Dues | `count(attendance for subject in month) x fee_per_session` | Student detail |
+| Total Monthly Dues | `sum(Subject Dues for all enrolled subjects)` | Student detail, summary |
 | Monthly Paid | `sum(payment.amount in month)` | Student detail, summary |
-| Balance | `Monthly Dues − Monthly Paid` | Student detail, summary |
+| Balance | `Total Monthly Dues - Monthly Paid` | Student detail, summary |
 
 ## Design Decisions
 
-- **Integer PKs** over UUIDs — simpler for a small, single-user app.
-- **Decimal/Numeric** for money — avoids floating-point rounding errors.
-- **Unique constraint** on (student_id, date) — enforced at the database level to guarantee no duplicate attendance.
-- **Cascade delete** — removing a student cleans up all related data automatically.
-- **No auth tables** — single-user app, no login needed.
+- **Separate Subject table** -- subjects are shared across students, enabling consistent naming.
+- **StudentSubject with fee** -- allows different rates per subject per student (e.g. Maths Rs 500 for Aarav but Rs 600 for Priya).
+- **Attendance includes subject_id** -- tracks *which* subject was attended, not just "present".
+- **Decimal/Numeric** for money -- avoids floating-point rounding errors.
+- **Unique constraints** at database level -- guarantees no duplicate enrolments or attendance.
+- **Cascade delete** -- removing a student cleans up all related data automatically.

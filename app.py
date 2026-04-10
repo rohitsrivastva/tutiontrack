@@ -9,10 +9,10 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import extract, func
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from database import Base, engine, get_db
-from models import Attendance, Payment, Student
+from models import Attendance, Payment, Student, StudentSubject, Subject
 
 # ---------------------------------------------------------------------------
 # App setup
@@ -36,6 +36,101 @@ def _redirect(url: str, message: str = "") -> RedirectResponse:
     return RedirectResponse(url=url, status_code=303)
 
 
+def _fee_map_for_student(db: Session, student_id: int) -> dict[int, Decimal]:
+    """Return {subject_id: fee_per_session} for a student."""
+    rows = (
+        db.query(StudentSubject)
+        .filter(StudentSubject.student_id == student_id)
+        .all()
+    )
+    return {r.subject_id: r.fee_per_session for r in rows}
+
+
+# ---------------------------------------------------------------------------
+# Subject routes
+# ---------------------------------------------------------------------------
+
+@app.get("/subjects", response_class=HTMLResponse)
+def subject_list(
+    request: Request,
+    message: str = "",
+    error: str = "",
+    db: Session = Depends(get_db),
+):
+    subjects = db.query(Subject).order_by(Subject.name).all()
+    return templates.TemplateResponse(
+        "subjects.html",
+        {"request": request, "subjects": subjects, "message": message, "error": error},
+    )
+
+
+@app.get("/subjects/add", response_class=HTMLResponse)
+def subject_add_form(request: Request):
+    return templates.TemplateResponse(
+        "subject_form.html",
+        {"request": request, "subject": None, "message": "", "error": ""},
+    )
+
+
+@app.post("/subjects/add")
+def subject_add(
+    name: str = Form(...),
+    db: Session = Depends(get_db),
+):
+    name = name.strip()
+    if not name:
+        return RedirectResponse(url="/subjects/add?error=Name+is+required", status_code=303)
+    existing = db.query(Subject).filter(Subject.name == name).first()
+    if existing:
+        return RedirectResponse(url="/subjects/add?error=Subject+already+exists", status_code=303)
+    db.add(Subject(name=name))
+    db.commit()
+    return _redirect("/subjects", message=f"{name}+added")
+
+
+@app.get("/subjects/{subject_id}/edit", response_class=HTMLResponse)
+def subject_edit_form(
+    subject_id: int,
+    request: Request,
+    message: str = "",
+    error: str = "",
+    db: Session = Depends(get_db),
+):
+    subject = db.get(Subject, subject_id)
+    if not subject:
+        return _redirect("/subjects", message="Subject+not+found")
+    return templates.TemplateResponse(
+        "subject_form.html",
+        {"request": request, "subject": subject, "message": message, "error": error},
+    )
+
+
+@app.post("/subjects/{subject_id}/edit")
+def subject_edit(
+    subject_id: int,
+    name: str = Form(...),
+    is_active: bool = Form(False),
+    db: Session = Depends(get_db),
+):
+    subject = db.get(Subject, subject_id)
+    if not subject:
+        return _redirect("/subjects", message="Subject+not+found")
+    name = name.strip()
+    if not name:
+        return RedirectResponse(
+            url=f"/subjects/{subject_id}/edit?error=Name+is+required", status_code=303
+        )
+    dup = db.query(Subject).filter(Subject.name == name, Subject.id != subject_id).first()
+    if dup:
+        return RedirectResponse(
+            url=f"/subjects/{subject_id}/edit?error=Subject+name+already+exists", status_code=303
+        )
+    subject.name = name
+    subject.is_active = is_active
+    db.commit()
+    return _redirect("/subjects", message=f"{name}+updated")
+
+
 # ---------------------------------------------------------------------------
 # Student routes
 # ---------------------------------------------------------------------------
@@ -48,7 +143,9 @@ def student_list(
     show_inactive: bool = False,
     db: Session = Depends(get_db),
 ):
-    query = db.query(Student)
+    query = db.query(Student).options(
+        joinedload(Student.student_subjects).joinedload(StudentSubject.subject)
+    )
     if not show_inactive:
         query = query.filter(Student.is_active == True)
     students = query.order_by(Student.name).all()
@@ -65,30 +162,62 @@ def student_list(
 
 
 @app.get("/students/add", response_class=HTMLResponse)
-def student_add_form(request: Request):
+def student_add_form(
+    request: Request,
+    error: str = "",
+    db: Session = Depends(get_db),
+):
+    subjects = db.query(Subject).filter(Subject.is_active == True).order_by(Subject.name).all()
     return templates.TemplateResponse(
         "student_form.html",
-        {"request": request, "student": None, "message": "", "error": ""},
+        {
+            "request": request,
+            "student": None,
+            "subjects": subjects,
+            "enrolled": {},
+            "message": "",
+            "error": error,
+        },
     )
 
 
 @app.post("/students/add")
-def student_add(
-    name: str = Form(...),
-    fee_per_session: str = Form(...),
+async def student_add(
+    request: Request,
     db: Session = Depends(get_db),
 ):
-    name = name.strip()
+    form_data = await request.form()
+    name = (form_data.get("name") or "").strip()
     if not name:
         return RedirectResponse(url="/students/add?error=Name+is+required", status_code=303)
-    try:
-        fee = Decimal(fee_per_session)
-        if fee <= 0:
-            raise ValueError
-    except (InvalidOperation, ValueError):
-        return RedirectResponse(url="/students/add?error=Invalid+fee+amount", status_code=303)
-    student = Student(name=name, fee_per_session=fee)
+
+    # Parse subject selections
+    subject_fees: list[tuple[int, Decimal]] = []
+    for key in form_data:
+        if key.startswith("subject_") and not key.startswith("subject_fee_"):
+            try:
+                sid = int(key.split("_")[1])
+                fee_str = form_data.get(f"subject_fee_{sid}", "")
+                fee = Decimal(fee_str)
+                if fee <= 0:
+                    raise ValueError
+                subject_fees.append((sid, fee))
+            except (ValueError, IndexError, InvalidOperation):
+                pass
+
+    if not subject_fees:
+        return RedirectResponse(
+            url="/students/add?error=Select+at+least+one+subject+with+a+valid+fee",
+            status_code=303,
+        )
+
+    student = Student(name=name)
     db.add(student)
+    db.flush()
+
+    for sid, fee in subject_fees:
+        db.add(StudentSubject(student_id=student.id, subject_id=sid, fee_per_session=fee))
+
     db.commit()
     return _redirect("/", message=f"{name}+added+successfully")
 
@@ -104,39 +233,70 @@ def student_edit_form(
     student = db.get(Student, student_id)
     if not student:
         return _redirect("/", message="Student+not+found")
+
+    subjects = db.query(Subject).filter(Subject.is_active == True).order_by(Subject.name).all()
+    enrolled = _fee_map_for_student(db, student_id)
+
     return templates.TemplateResponse(
         "student_form.html",
-        {"request": request, "student": student, "message": message, "error": error},
+        {
+            "request": request,
+            "student": student,
+            "subjects": subjects,
+            "enrolled": enrolled,
+            "message": message,
+            "error": error,
+        },
     )
 
 
 @app.post("/students/{student_id}/edit")
-def student_edit(
+async def student_edit(
     student_id: int,
-    name: str = Form(...),
-    fee_per_session: str = Form(...),
-    is_active: bool = Form(False),
+    request: Request,
     db: Session = Depends(get_db),
 ):
     student = db.get(Student, student_id)
     if not student:
         return _redirect("/", message="Student+not+found")
-    name = name.strip()
+
+    form_data = await request.form()
+    name = (form_data.get("name") or "").strip()
     if not name:
         return RedirectResponse(
             url=f"/students/{student_id}/edit?error=Name+is+required", status_code=303
         )
-    try:
-        fee = Decimal(fee_per_session)
-        if fee <= 0:
-            raise ValueError
-    except (InvalidOperation, ValueError):
+
+    is_active = form_data.get("is_active") == "true"
+
+    # Parse subject selections
+    subject_fees: list[tuple[int, Decimal]] = []
+    for key in form_data:
+        if key.startswith("subject_") and not key.startswith("subject_fee_"):
+            try:
+                sid = int(key.split("_")[1])
+                fee_str = form_data.get(f"subject_fee_{sid}", "")
+                fee = Decimal(fee_str)
+                if fee <= 0:
+                    raise ValueError
+                subject_fees.append((sid, fee))
+            except (ValueError, IndexError, InvalidOperation):
+                pass
+
+    if not subject_fees:
         return RedirectResponse(
-            url=f"/students/{student_id}/edit?error=Invalid+fee+amount", status_code=303
+            url=f"/students/{student_id}/edit?error=Select+at+least+one+subject+with+a+valid+fee",
+            status_code=303,
         )
+
     student.name = name
-    student.fee_per_session = fee
     student.is_active = is_active
+
+    # Replace subject enrollments
+    db.query(StudentSubject).filter(StudentSubject.student_id == student_id).delete()
+    for sid, fee in subject_fees:
+        db.add(StudentSubject(student_id=student_id, subject_id=sid, fee_per_session=fee))
+
     db.commit()
     return _redirect("/", message=f"{name}+updated")
 
@@ -159,6 +319,9 @@ def student_detail(
     view_year = year or today.year
     view_month = month or today.month
 
+    # Subject fee map for this student
+    fee_map = _fee_map_for_student(db, student_id)
+
     # Attendance for this month
     month_attendances = (
         db.query(Attendance)
@@ -170,8 +333,33 @@ def student_detail(
         .all()
     )
     attended_dates = {a.date for a in month_attendances}
-    classes_count = len(attended_dates)
-    dues = classes_count * student.fee_per_session
+
+    # Per-subject breakdown: {subject_id: count}
+    subject_counts: dict[int, int] = {}
+    for a in month_attendances:
+        subject_counts[a.subject_id] = subject_counts.get(a.subject_id, 0) + 1
+
+    # Calculate dues per subject
+    subject_breakdowns = []
+    total_dues = Decimal("0")
+    # Get subject names
+    subject_names = {
+        s.id: s.name
+        for s in db.query(Subject).filter(Subject.id.in_(list(fee_map.keys()))).all()
+    }
+    for sid, fee in fee_map.items():
+        count = subject_counts.get(sid, 0)
+        dues = count * fee
+        total_dues += dues
+        subject_breakdowns.append({
+            "subject_name": subject_names.get(sid, "Unknown"),
+            "count": count,
+            "fee": fee,
+            "dues": dues,
+        })
+    subject_breakdowns.sort(key=lambda x: x["subject_name"])
+
+    classes_count = len(month_attendances)
 
     # Payments for this month
     month_payments = (
@@ -185,7 +373,7 @@ def student_detail(
         .all()
     )
     total_paid = sum(p.amount for p in month_payments)
-    balance = dues - total_paid
+    balance = total_dues - total_paid
 
     # Calendar data
     cal = calendar.Calendar(firstweekday=0)
@@ -201,6 +389,12 @@ def student_detail(
     else:
         next_month, next_year = view_month + 1, view_year
 
+    # Attendance details for calendar tooltip: {day: [subject_name, ...]}
+    day_subjects: dict[int, list[str]] = {}
+    for a in month_attendances:
+        sname = subject_names.get(a.subject_id, "?")
+        day_subjects.setdefault(a.date.day, []).append(sname)
+
     return templates.TemplateResponse(
         "student_detail.html",
         {
@@ -211,8 +405,10 @@ def student_detail(
             "month_name": calendar.month_name[view_month],
             "month_days": month_days,
             "attended_dates": attended_dates,
+            "day_subjects": day_subjects,
             "classes_count": classes_count,
-            "dues": dues,
+            "subject_breakdowns": subject_breakdowns,
+            "total_dues": total_dues,
             "total_paid": total_paid,
             "balance": balance,
             "payments": month_payments,
@@ -244,11 +440,20 @@ def attendance_page(
     except ValueError:
         view_date = date.today()
 
+    # Active students with their enrolled subjects
     students = (
-        db.query(Student).filter(Student.is_active == True).order_by(Student.name).all()
+        db.query(Student)
+        .filter(Student.is_active == True)
+        .options(
+            joinedload(Student.student_subjects).joinedload(StudentSubject.subject)
+        )
+        .order_by(Student.name)
+        .all()
     )
-    present_ids = {
-        a.student_id
+
+    # Existing attendance for this date: set of (student_id, subject_id)
+    present_pairs = {
+        (a.student_id, a.subject_id)
         for a in db.query(Attendance).filter(Attendance.date == view_date).all()
     }
 
@@ -258,7 +463,7 @@ def attendance_page(
             "request": request,
             "students": students,
             "view_date": view_date,
-            "present_ids": present_ids,
+            "present_pairs": present_pairs,
             "message": message,
             "error": error,
         },
@@ -278,29 +483,40 @@ async def attendance_save(
     except ValueError:
         return _redirect("/attendance", message="Invalid+date")
 
-    present_ids = set()
+    # Parse checked (student_id, subject_id) pairs from form field names like "att_3_7"
+    present_pairs: set[tuple[int, int]] = set()
     for key in form_data:
-        if key.startswith("student_"):
+        if key.startswith("att_"):
+            parts = key.split("_")
             try:
-                sid = int(key.split("_")[1])
-                present_ids.add(sid)
+                sid = int(parts[1])
+                subj_id = int(parts[2])
+                present_pairs.add((sid, subj_id))
             except (ValueError, IndexError):
                 pass
 
-    # Get all active students
+    # Get all active students and their enrolled subjects
     active_students = db.query(Student).filter(Student.is_active == True).all()
     active_ids = {s.id for s in active_students}
 
-    # Remove existing attendance for this date (for active students only)
+    # Get all student-subject combos for active students
+    all_combos = (
+        db.query(StudentSubject)
+        .filter(StudentSubject.student_id.in_(active_ids))
+        .all()
+    )
+    valid_combos = {(ss.student_id, ss.subject_id) for ss in all_combos}
+
+    # Remove existing attendance for this date for all active student-subject combos
     db.query(Attendance).filter(
         Attendance.date == view_date,
         Attendance.student_id.in_(active_ids),
     ).delete(synchronize_session=False)
 
-    # Add attendance for checked students
-    for sid in present_ids:
-        if sid in active_ids:
-            db.add(Attendance(student_id=sid, date=view_date))
+    # Add attendance for checked combos
+    for sid, subj_id in present_pairs:
+        if (sid, subj_id) in valid_combos:
+            db.add(Attendance(student_id=sid, subject_id=subj_id, date=view_date))
 
     db.commit()
     return _redirect(f"/attendance?d={view_date.isoformat()}", message="Attendance+saved")
@@ -389,23 +605,38 @@ def summary_page(
     view_year = year or today.year
     view_month = month or today.month
 
-    students = db.query(Student).filter(Student.is_active == True).order_by(Student.name).all()
+    students = (
+        db.query(Student)
+        .filter(Student.is_active == True)
+        .options(joinedload(Student.student_subjects))
+        .order_by(Student.name)
+        .all()
+    )
 
     summary_data = []
     grand_dues = Decimal("0")
     grand_paid = Decimal("0")
 
     for student in students:
-        classes_count = (
-            db.query(func.count(Attendance.id))
+        fee_map = {ss.subject_id: ss.fee_per_session for ss in student.student_subjects}
+
+        # Get attendance for this student this month
+        attendances = (
+            db.query(Attendance)
             .filter(
                 Attendance.student_id == student.id,
                 extract("year", Attendance.date) == view_year,
                 extract("month", Attendance.date) == view_month,
             )
-            .scalar()
+            .all()
         )
-        dues = classes_count * student.fee_per_session
+        classes_count = len(attendances)
+
+        # Calculate dues per subject
+        dues = Decimal("0")
+        for a in attendances:
+            fee = fee_map.get(a.subject_id, Decimal("0"))
+            dues += fee
 
         paid = (
             db.query(func.coalesce(func.sum(Payment.amount), 0))
@@ -419,9 +650,13 @@ def summary_page(
         paid = Decimal(str(paid))
         balance = dues - paid
 
+        # Collect subject names for display
+        subject_names = [ss.subject.name for ss in student.student_subjects if ss.subject]
+
         summary_data.append(
             {
                 "student": student,
+                "subjects": ", ".join(sorted(subject_names)) if subject_names else "-",
                 "classes": classes_count,
                 "dues": dues,
                 "paid": paid,

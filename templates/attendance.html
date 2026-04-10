@@ -27,15 +27,24 @@
 
   <div class="bg-white rounded-lg shadow-sm border divide-y">
     {% for s in students %}
-    <label class="flex items-center justify-between p-4 hover:bg-gray-50 cursor-pointer">
-      <div>
-        <span class="font-medium text-gray-800">{{ s.name }}</span>
-        <span class="text-xs text-gray-400 ml-2">Rs {{ "%.0f"|format(s.fee_per_session) }}/class</span>
+    <div class="p-4">
+      <div class="font-medium text-gray-800 mb-2">{{ s.name }}</div>
+      {% if s.student_subjects %}
+      <div class="flex flex-wrap gap-3 ml-2">
+        {% for ss in s.student_subjects|sort(attribute='subject.name') %}
+        <label class="flex items-center gap-2 cursor-pointer text-sm hover:bg-gray-50 px-2 py-1 rounded">
+          <input type="checkbox" name="att_{{ s.id }}_{{ ss.subject_id }}" value="1"
+                 {{ "checked" if (s.id, ss.subject_id) in present_pairs else "" }}
+                 class="h-4 w-4 text-green-600 rounded">
+          <span class="text-gray-700">{{ ss.subject.name }}</span>
+          <span class="text-xs text-gray-400">Rs {{ "%.0f"|format(ss.fee_per_session) }}</span>
+        </label>
+        {% endfor %}
       </div>
-      <input type="checkbox" name="student_{{ s.id }}" value="1"
-             {{ "checked" if s.id in present_ids else "" }}
-             class="h-5 w-5 text-green-600 rounded">
-    </label>
+      {% else %}
+      <p class="text-xs text-gray-400 ml-2">No subjects enrolled</p>
+      {% endif %}
+    </div>
     {% endfor %}
   </div>
 

@@ -8,22 +8,13 @@
 
 <form method="post"
       action="{{ '/students/' ~ student.id ~ '/edit' if student else '/students/add' }}"
-      class="bg-white rounded-lg shadow-sm border p-6 space-y-4 max-w-md">
+      class="bg-white rounded-lg shadow-sm border p-6 space-y-4 max-w-lg">
 
   <div>
     <label for="name" class="block text-sm font-medium text-gray-700 mb-1">Student Name</label>
     <input type="text" name="name" id="name" required
            value="{{ student.name if student else '' }}"
            placeholder="e.g. Aarav"
-           class="w-full border rounded-lg px-3 py-2 text-gray-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
-  </div>
-
-  <div>
-    <label for="fee_per_session" class="block text-sm font-medium text-gray-700 mb-1">Fee per Class (Rs)</label>
-    <input type="number" name="fee_per_session" id="fee_per_session" required
-           min="1" step="any"
-           value="{{ '%.0f'|format(student.fee_per_session) if student else '' }}"
-           placeholder="e.g. 500"
            class="w-full border rounded-lg px-3 py-2 text-gray-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
   </div>
 
@@ -35,6 +26,34 @@
     <label for="is_active" class="text-sm text-gray-700">Active (uncheck to hide from main view)</label>
   </div>
   {% endif %}
+
+  <!-- Subject enrollment with fees -->
+  <div>
+    <label class="block text-sm font-medium text-gray-700 mb-2">Subjects &amp; Fees</label>
+    {% if subjects %}
+    <div class="space-y-3">
+      {% for subj in subjects %}
+      <div class="flex items-center gap-3 p-3 border rounded-lg hover:bg-gray-50">
+        <input type="checkbox" name="subject_{{ subj.id }}" id="subj_{{ subj.id }}" value="1"
+               {{ "checked" if subj.id in enrolled else "" }}
+               onchange="document.getElementById('fee_{{ subj.id }}').disabled = !this.checked; if(this.checked) document.getElementById('fee_{{ subj.id }}').focus();"
+               class="h-4 w-4 text-indigo-600 rounded">
+        <label for="subj_{{ subj.id }}" class="text-sm font-medium text-gray-800 flex-1">{{ subj.name }}</label>
+        <div class="flex items-center gap-1">
+          <span class="text-xs text-gray-400">Rs</span>
+          <input type="number" name="subject_fee_{{ subj.id }}" id="fee_{{ subj.id }}"
+                 min="1" step="any" placeholder="Fee"
+                 value="{{ '%.0f'|format(enrolled[subj.id]) if subj.id in enrolled else '' }}"
+                 {{ "" if subj.id in enrolled else "disabled" }}
+                 class="w-24 border rounded px-2 py-1 text-sm text-gray-800 focus:ring-2 focus:ring-indigo-500 disabled:bg-gray-100 disabled:text-gray-400">
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="text-sm text-gray-400">No subjects available. <a href="/subjects/add" class="text-indigo-600 hover:underline">Add subjects first</a>.</p>
+    {% endif %}
+  </div>
 
   <div class="flex gap-3 pt-2">
     <button type="submit"

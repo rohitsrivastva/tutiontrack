@@ -5,7 +5,7 @@ from sqlalchemy import create_engine, StaticPool
 from sqlalchemy.orm import sessionmaker
 
 from database import Base, get_db
-from models import Attendance, Payment, Student
+from models import Attendance, Payment, Student, StudentSubject, Subject
 
 # In-memory SQLite for tests -- fast and isolated.
 # StaticPool ensures every connection shares the same in-memory database.
@@ -55,22 +55,64 @@ def client(db):
     app.dependency_overrides.clear()
 
 
+# ----- Subject fixtures -----
+
 @pytest.fixture()
-def sample_student(db) -> Student:
-    """Create a single active student for convenience."""
-    student = Student(name="Aarav Sharma", fee_per_session=500)
+def math(db) -> Subject:
+    s = Subject(name="Mathematics")
+    db.add(s)
+    db.commit()
+    db.refresh(s)
+    return s
+
+
+@pytest.fixture()
+def english(db) -> Subject:
+    s = Subject(name="English")
+    db.add(s)
+    db.commit()
+    db.refresh(s)
+    return s
+
+
+@pytest.fixture()
+def two_subjects(db) -> tuple[Subject, Subject]:
+    s1 = Subject(name="Mathematics")
+    s2 = Subject(name="English")
+    db.add_all([s1, s2])
+    db.commit()
+    db.refresh(s1)
+    db.refresh(s2)
+    return s1, s2
+
+
+# ----- Student fixtures (with subjects) -----
+
+@pytest.fixture()
+def sample_student(db, two_subjects) -> Student:
+    """Create a student enrolled in Math (Rs 500) and English (Rs 600)."""
+    math_subj, eng_subj = two_subjects
+    student = Student(name="Aarav Sharma")
     db.add(student)
+    db.flush()
+    db.add(StudentSubject(student_id=student.id, subject_id=math_subj.id, fee_per_session=500))
+    db.add(StudentSubject(student_id=student.id, subject_id=eng_subj.id, fee_per_session=600))
     db.commit()
     db.refresh(student)
     return student
 
 
 @pytest.fixture()
-def two_students(db) -> tuple[Student, Student]:
-    """Create two active students."""
-    s1 = Student(name="Aarav Sharma", fee_per_session=500)
-    s2 = Student(name="Priya Patel", fee_per_session=750)
+def two_students(db, two_subjects) -> tuple[Student, Student]:
+    """Create two students, both enrolled in Math and English."""
+    math_subj, eng_subj = two_subjects
+    s1 = Student(name="Aarav Sharma")
+    s2 = Student(name="Priya Patel")
     db.add_all([s1, s2])
+    db.flush()
+    db.add(StudentSubject(student_id=s1.id, subject_id=math_subj.id, fee_per_session=500))
+    db.add(StudentSubject(student_id=s1.id, subject_id=eng_subj.id, fee_per_session=600))
+    db.add(StudentSubject(student_id=s2.id, subject_id=math_subj.id, fee_per_session=750))
     db.commit()
     db.refresh(s1)
     db.refresh(s2)

@@ -51,7 +51,7 @@
         <td class="px-4 py-3">
           <a href="/students/{{ row.student.id }}?month={{ view_month }}&year={{ view_year }}"
              class="text-indigo-600 hover:underline font-medium">{{ row.student.name }}</a>
-          <div class="text-xs text-gray-400">Rs {{ "%.0f"|format(row.student.fee_per_session) }}/class</div>
+          <div class="text-xs text-gray-400">{{ row.subjects }}</div>
         </td>
         <td class="text-center px-2 py-3 text-gray-700">{{ row.classes }}</td>
         <td class="text-right px-2 py-3 text-gray-700">{{ "%.0f"|format(row.dues) }}</td>

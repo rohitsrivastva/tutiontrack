@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Subjects - TutionTrack{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-6">
+  <h1 class="text-2xl font-bold text-gray-800">Subjects</h1>
+  <a href="/subjects/add"
+     class="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-indigo-700">
+    + Add Subject
+  </a>
+</div>
+
+{% if subjects %}
+<div class="space-y-3">
+  {% for s in subjects %}
+  <a href="/subjects/{{ s.id }}/edit"
+     class="block bg-white rounded-lg shadow-sm border p-4 hover:shadow-md transition">
+    <div class="flex items-center justify-between">
+      <span class="font-semibold text-gray-800">{{ s.name }}</span>
+      {% if not s.is_active %}
+      <span class="text-xs bg-gray-200 text-gray-500 px-2 py-0.5 rounded">Inactive</span>
+      {% else %}
+      <span class="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded">Active</span>
+      {% endif %}
+    </div>
+  </a>
+  {% endfor %}
+</div>
+{% else %}
+<div class="text-center py-12 text-gray-400">
+  <p class="text-lg mb-2">No subjects yet</p>
+  <p class="text-sm">Click "Add Subject" to get started. You need subjects before adding students.</p>
+</div>
+{% endif %}
+{% endblock %}

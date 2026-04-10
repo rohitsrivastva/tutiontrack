@@ -6,6 +6,51 @@ All monetary values use Python `Decimal` internally and are rendered as formatte
 
 ---
 
+## Subject Routes
+
+### GET /subjects
+**Subject list page.**
+
+| Param | Type | Default | Notes |
+|-------|------|---------|-------|
+| message | string | "" | Flash success message |
+| error | string | "" | Flash error message |
+
+Response: HTML page listing all subjects (sorted by name) with active/inactive badges.
+
+### GET /subjects/add
+**Add subject form.**
+
+Response: HTML form with name input.
+
+### POST /subjects/add
+**Create a new subject.**
+
+| Form Field | Type | Required | Notes |
+|------------|------|----------|-------|
+| name | string | yes | Trimmed; must be non-empty and unique |
+
+Success: 303 redirect to `/subjects`.
+Validation error: 303 redirect to `/subjects/add` with error.
+
+### GET /subjects/{subject_id}/edit
+**Edit subject form.**
+
+Response: HTML form pre-filled with subject data. Includes is_active checkbox.
+
+### POST /subjects/{subject_id}/edit
+**Update a subject.**
+
+| Form Field | Type | Required | Notes |
+|------------|------|----------|-------|
+| name | string | yes | Trimmed; must be non-empty and unique |
+| is_active | bool | no | Checkbox -- absent = false |
+
+Success: 303 redirect to `/subjects`.
+Validation error: 303 redirect to edit page with error.
+
+---
+
 ## Student Routes
 
 ### GET /
@@ -25,12 +70,13 @@ Response: HTML page listing all active students (sorted by name). Each student c
 Response: HTML form with name and fee_per_session inputs.
 
 ### POST /students/add
-**Create a new student.**
+**Create a new student with subject enrolments.**
 
 | Form Field | Type | Required | Notes |
 |------------|------|----------|-------|
 | name | string | yes | Trimmed; must be non-empty |
-| fee_per_session | string | yes | Must parse to Decimal > 0 |
+| subject_{id} | string | yes (at least one) | Checkbox for each enrolled subject |
+| subject_fee_{id} | string | yes (per checked subject) | Must parse to Decimal > 0 |
 
 Success: 303 redirect to `/` with success message.
 Validation error: 303 redirect to `/students/add` with error in query string.
@@ -38,17 +84,18 @@ Validation error: 303 redirect to `/students/add` with error in query string.
 ### GET /students/{student_id}/edit
 **Edit student form.**
 
-Response: HTML form pre-filled with student data. Includes is_active checkbox.
+Response: HTML form with name input, is_active checkbox, and subject enrolment checkboxes with fee fields. Shows all active subjects; enrolled subjects are pre-checked with existing fees.
 Not found: 303 redirect to `/`.
 
 ### POST /students/{student_id}/edit
-**Update an existing student.**
+**Update an existing student with subject enrolments.**
 
 | Form Field | Type | Required | Notes |
 |------------|------|----------|-------|
 | name | string | yes | Trimmed; must be non-empty |
-| fee_per_session | string | yes | Must parse to Decimal > 0 |
-| is_active | bool | no | Checkbox — absent = false |
+| is_active | bool | no | Checkbox -- absent = false |
+| subject_{id} | string | yes (at least one) | Checkbox for each enrolled subject |
+| subject_fee_{id} | string | yes (per checked subject) | Must parse to Decimal > 0 |
 
 Success: 303 redirect to `/` with success message.
 Validation error: 303 redirect to edit page with error.
@@ -65,10 +112,11 @@ Not found: 303 redirect to `/`.
 | error | string | "" | Flash error |
 
 Response: HTML page showing:
-- Student name and fee
+- Student name and enrolled subjects with fees
 - Month navigation (prev/next)
-- Monthly stats: classes attended, total paid, balance due
-- Calendar grid with attended dates highlighted
+- Monthly stats: total classes, total paid, balance due
+- Per-subject dues breakdown (classes x fee per subject)
+- Calendar grid with attended dates highlighted (hover to see subject)
 - Payment form (amount, date, note)
 - Payment history for the month
 
@@ -87,7 +135,7 @@ Not found: 303 redirect to `/`.
 | message | string | "" | Flash message |
 | error | string | "" | Flash error |
 
-Response: HTML page with all active students listed with checkboxes. Students already marked present for the date are pre-checked.
+Response: HTML page with all active students listed. Under each student, checkboxes for their enrolled subjects. Already-attended subject pairs for the date are pre-checked.
 
 ### POST /attendance
 **Save attendance for a date.**
@@ -95,9 +143,9 @@ Response: HTML page with all active students listed with checkboxes. Students al
 | Form Field | Type | Notes |
 |------------|------|-------|
 | d | string (ISO date) | Target date |
-| student_{id} | string | One field per checked student |
+| att_{student_id}_{subject_id} | string | One field per checked student-subject pair |
 
-Behaviour: Deletes all existing attendance for active students on that date, then creates new records for checked students. This allows both marking and unmarking attendance.
+Behaviour: Deletes all existing attendance for active students on that date, then creates new records for checked student-subject pairs. This allows both marking and unmarking attendance.
 
 Success: 303 redirect to `/attendance?d={date}` with success message.
 Invalid date: 303 redirect to `/attendance`.
