@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Attendance - TutionTrack{% endblock %}
+
+{% block content %}
+
+<h1 class="text-2xl font-bold text-gray-800 mb-4">Mark Attendance</h1>
+
+<!-- Date picker -->
+<div class="bg-white rounded-lg shadow-sm border p-4 mb-4">
+  <form method="get" action="/attendance" class="flex items-center gap-3">
+    <label for="d" class="text-sm font-medium text-gray-700">Date:</label>
+    <input type="date" name="d" id="d" value="{{ view_date.isoformat() }}"
+           onchange="this.form.submit()"
+           class="border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500">
+    <button type="submit"
+            class="bg-indigo-600 text-white px-3 py-2 rounded-lg text-sm hover:bg-indigo-700">Go</button>
+  </form>
+</div>
+
+<div class="text-sm text-gray-500 mb-4">
+  {{ view_date.strftime("%A, %d %B %Y") }}
+</div>
+
+{% if students %}
+<form method="post" action="/attendance">
+  <input type="hidden" name="d" value="{{ view_date.isoformat() }}">
+
+  <div class="bg-white rounded-lg shadow-sm border divide-y">
+    {% for s in students %}
+    <label class="flex items-center justify-between p-4 hover:bg-gray-50 cursor-pointer">
+      <div>
+        <span class="font-medium text-gray-800">{{ s.name }}</span>
+        <span class="text-xs text-gray-400 ml-2">Rs {{ "%.0f"|format(s.fee_per_session) }}/class</span>
+      </div>
+      <input type="checkbox" name="student_{{ s.id }}" value="1"
+             {{ "checked" if s.id in present_ids else "" }}
+             class="h-5 w-5 text-green-600 rounded">
+    </label>
+    {% endfor %}
+  </div>
+
+  <button type="submit"
+          class="mt-4 bg-green-600 text-white px-6 py-3 rounded-lg text-sm font-medium hover:bg-green-700 w-full">
+    Save Attendance
+  </button>
+</form>
+{% else %}
+<div class="text-center py-12 text-gray-400">
+  <p class="text-lg mb-2">No active students</p>
+  <p class="text-sm">Add students first from the <a href="/" class="text-indigo-600 hover:underline">Students page</a></p>
+</div>
+{% endif %}
+
+{% endblock %}

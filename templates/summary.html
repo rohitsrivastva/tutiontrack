@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Monthly Summary - TutionTrack{% endblock %}
+
+{% block content %}
+
+<h1 class="text-2xl font-bold text-gray-800 mb-4">Monthly Summary</h1>
+
+<!-- Month navigation -->
+<div class="flex items-center justify-between bg-white rounded-lg shadow-sm border p-3 mb-4">
+  <a href="/summary?month={{ prev_month }}&year={{ prev_year }}"
+     class="text-indigo-600 hover:text-indigo-800 font-bold px-2">&larr;</a>
+  <span class="font-semibold text-gray-700">{{ month_name }} {{ view_year }}</span>
+  <a href="/summary?month={{ next_month }}&year={{ next_year }}"
+     class="text-indigo-600 hover:text-indigo-800 font-bold px-2">&rarr;</a>
+</div>
+
+{% if summary %}
+<!-- Grand totals -->
+<div class="grid grid-cols-3 gap-3 mb-4">
+  <div class="bg-white rounded-lg shadow-sm border p-3 text-center">
+    <div class="text-xl font-bold text-indigo-600">Rs {{ "%.0f"|format(grand_dues) }}</div>
+    <div class="text-xs text-gray-500">Total Dues</div>
+  </div>
+  <div class="bg-white rounded-lg shadow-sm border p-3 text-center">
+    <div class="text-xl font-bold text-green-600">Rs {{ "%.0f"|format(grand_paid) }}</div>
+    <div class="text-xs text-gray-500">Total Paid</div>
+  </div>
+  <div class="bg-white rounded-lg shadow-sm border p-3 text-center">
+    <div class="text-xl font-bold {{ 'text-red-600' if grand_balance > 0 else 'text-green-600' }}">
+      Rs {{ "%.0f"|format(grand_balance) }}
+    </div>
+    <div class="text-xs text-gray-500">Balance</div>
+  </div>
+</div>
+
+<!-- Per-student breakdown -->
+<div class="bg-white rounded-lg shadow-sm border overflow-hidden">
+  <table class="w-full text-sm">
+    <thead class="bg-gray-50 border-b">
+      <tr>
+        <th class="text-left px-4 py-3 font-semibold text-gray-600">Student</th>
+        <th class="text-center px-2 py-3 font-semibold text-gray-600">Classes</th>
+        <th class="text-right px-2 py-3 font-semibold text-gray-600">Dues</th>
+        <th class="text-right px-2 py-3 font-semibold text-gray-600">Paid</th>
+        <th class="text-right px-4 py-3 font-semibold text-gray-600">Balance</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y">
+      {% for row in summary %}
+      <tr class="hover:bg-gray-50">
+        <td class="px-4 py-3">
+          <a href="/students/{{ row.student.id }}?month={{ view_month }}&year={{ view_year }}"
+             class="text-indigo-600 hover:underline font-medium">{{ row.student.name }}</a>
+          <div class="text-xs text-gray-400">Rs {{ "%.0f"|format(row.student.fee_per_session) }}/class</div>
+        </td>
+        <td class="text-center px-2 py-3 text-gray-700">{{ row.classes }}</td>
+        <td class="text-right px-2 py-3 text-gray-700">{{ "%.0f"|format(row.dues) }}</td>
+        <td class="text-right px-2 py-3 text-green-600">{{ "%.0f"|format(row.paid) }}</td>
+        <td class="text-right px-4 py-3 font-bold {{ 'text-red-600' if row.balance > 0 else 'text-green-600' }}">
+          {{ "%.0f"|format(row.balance) }}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+    <tfoot class="bg-gray-50 border-t font-semibold">
+      <tr>
+        <td class="px-4 py-3 text-gray-700">Total</td>
+        <td class="text-center px-2 py-3"></td>
+        <td class="text-right px-2 py-3 text-gray-700">{{ "%.0f"|format(grand_dues) }}</td>
+        <td class="text-right px-2 py-3 text-green-600">{{ "%.0f"|format(grand_paid) }}</td>
+        <td class="text-right px-4 py-3 {{ 'text-red-600' if grand_balance > 0 else 'text-green-600' }}">
+          {{ "%.0f"|format(grand_balance) }}
+        </td>
+      </tr>
+    </tfoot>
+  </table>
+</div>
+
+{% else %}
+<div class="text-center py-12 text-gray-400">
+  <p class="text-lg mb-2">No active students</p>
+  <p class="text-sm">Add students first from the <a href="/" class="text-indigo-600 hover:underline">Students page</a></p>
+</div>
+{% endif %}
+
+{% endblock %}

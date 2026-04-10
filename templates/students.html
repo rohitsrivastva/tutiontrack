@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Students - TutionTrack{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-6">
+  <h1 class="text-2xl font-bold text-gray-800">Students</h1>
+  <a href="/students/add"
+     class="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-indigo-700">
+    + Add Student
+  </a>
+</div>
+
+{% if students %}
+<div class="space-y-3">
+  {% for s in students %}
+  <a href="/students/{{ s.id }}"
+     class="block bg-white rounded-lg shadow-sm border p-4 hover:shadow-md transition">
+    <div class="flex items-center justify-between">
+      <div>
+        <span class="font-semibold text-gray-800 text-lg">{{ s.name }}</span>
+        {% if not s.is_active %}
+        <span class="ml-2 text-xs bg-gray-200 text-gray-500 px-2 py-0.5 rounded">Inactive</span>
+        {% endif %}
+      </div>
+      <div class="text-right">
+        <div class="text-indigo-600 font-bold">Rs {{ "%.0f"|format(s.fee_per_session) }}</div>
+        <div class="text-xs text-gray-400">per class</div>
+      </div>
+    </div>
+  </a>
+  {% endfor %}
+</div>
+{% else %}
+<div class="text-center py-12 text-gray-400">
+  <p class="text-lg mb-2">No students yet</p>
+  <p class="text-sm">Click "Add Student" to get started</p>
+</div>
+{% endif %}
+
+<div class="mt-6 text-center">
+  {% if show_inactive %}
+  <a href="/" class="text-sm text-indigo-600 hover:underline">Hide inactive students</a>
+  {% else %}
+  <a href="/?show_inactive=true" class="text-sm text-gray-400 hover:underline">Show inactive students</a>
+  {% endif %}
+</div>
+{% endblock %}

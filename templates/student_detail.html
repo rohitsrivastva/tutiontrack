@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% block title %}{{ student.name }} - TutionTrack{% endblock %}
+
+{% block content %}
+
+<!-- Student header -->
+<div class="flex items-center justify-between mb-4">
+  <div>
+    <h1 class="text-2xl font-bold text-gray-800">{{ student.name }}</h1>
+    <p class="text-gray-500 text-sm">Rs {{ "%.0f"|format(student.fee_per_session) }} per class</p>
+  </div>
+  <a href="/students/{{ student.id }}/edit"
+     class="text-sm text-indigo-600 hover:underline">Edit</a>
+</div>
+
+<!-- Month navigation -->
+<div class="flex items-center justify-between bg-white rounded-lg shadow-sm border p-3 mb-4">
+  <a href="/students/{{ student.id }}?month={{ prev_month }}&year={{ prev_year }}"
+     class="text-indigo-600 hover:text-indigo-800 font-bold px-2">&larr;</a>
+  <span class="font-semibold text-gray-700">{{ month_name }} {{ view_year }}</span>
+  <a href="/students/{{ student.id }}?month={{ next_month }}&year={{ next_year }}"
+     class="text-indigo-600 hover:text-indigo-800 font-bold px-2">&rarr;</a>
+</div>
+
+<!-- Monthly stats -->
+<div class="grid grid-cols-3 gap-3 mb-4">
+  <div class="bg-white rounded-lg shadow-sm border p-3 text-center">
+    <div class="text-2xl font-bold text-indigo-600">{{ classes_count }}</div>
+    <div class="text-xs text-gray-500">Classes</div>
+  </div>
+  <div class="bg-white rounded-lg shadow-sm border p-3 text-center">
+    <div class="text-2xl font-bold text-green-600">Rs {{ "%.0f"|format(total_paid) }}</div>
+    <div class="text-xs text-gray-500">Paid</div>
+  </div>
+  <div class="bg-white rounded-lg shadow-sm border p-3 text-center">
+    <div class="text-2xl font-bold {{ 'text-red-600' if balance > 0 else 'text-green-600' }}">
+      Rs {{ "%.0f"|format(balance) }}
+    </div>
+    <div class="text-xs text-gray-500">{{ "Due" if balance > 0 else "Settled" }}</div>
+  </div>
+</div>
+
+<div class="text-sm text-gray-500 mb-4 text-center">
+  {{ classes_count }} classes &times; Rs {{ "%.0f"|format(student.fee_per_session) }} = <strong>Rs {{ "%.0f"|format(dues) }}</strong> total dues
+</div>
+
+<!-- Attendance calendar -->
+<div class="bg-white rounded-lg shadow-sm border p-4 mb-6">
+  <h2 class="font-semibold text-gray-700 mb-3">Attendance Calendar</h2>
+  <table class="w-full text-center text-sm">
+    <thead>
+      <tr class="text-gray-400">
+        <th class="py-1">Mon</th><th class="py-1">Tue</th><th class="py-1">Wed</th>
+        <th class="py-1">Thu</th><th class="py-1">Fri</th><th class="py-1">Sat</th><th class="py-1">Sun</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for week in month_days %}
+      <tr>
+        {% for day in week %}
+        <td class="py-1">
+          {% if day == 0 %}
+            <span class="text-gray-200">&nbsp;</span>
+          {% else %}
+            {% set d = (view_year, view_month, day)|join('-') %}
+            {% set day_date_str = "%04d-%02d-%02d"|format(view_year, view_month, day) %}
+            {% set is_attended = false %}
+            {% for ad in attended_dates %}
+              {% if ad.day == day %}
+                {% set is_attended = true %}
+              {% endif %}
+            {% endfor %}
+            {% if is_attended %}
+              <span class="inline-block w-8 h-8 leading-8 rounded-full bg-green-500 text-white font-bold">{{ day }}</span>
+            {% elif today.year == view_year and today.month == view_month and today.day == day %}
+              <span class="inline-block w-8 h-8 leading-8 rounded-full border-2 border-indigo-400 text-indigo-600 font-bold">{{ day }}</span>
+            {% else %}
+              <span class="inline-block w-8 h-8 leading-8 text-gray-500">{{ day }}</span>
+            {% endif %}
+          {% endif %}
+        </td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<!-- Payments section -->
+<div class="bg-white rounded-lg shadow-sm border p-4 mb-6">
+  <h2 class="font-semibold text-gray-700 mb-3">Record Payment</h2>
+  <form method="post" action="/students/{{ student.id }}/payments" class="space-y-3">
+    <input type="hidden" name="month" value="{{ view_month }}">
+    <input type="hidden" name="year" value="{{ view_year }}">
+    <div class="grid grid-cols-2 gap-3">
+      <div>
+        <label class="block text-xs text-gray-500 mb-1">Amount (Rs)</label>
+        <input type="number" name="amount" required min="1" step="any"
+               placeholder="e.g. 3000"
+               class="w-full border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500">
+      </div>
+      <div>
+        <label class="block text-xs text-gray-500 mb-1">Date</label>
+        <input type="date" name="payment_date" required
+               value="{{ today.isoformat() }}"
+               class="w-full border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500">
+      </div>
+    </div>
+    <div>
+      <label class="block text-xs text-gray-500 mb-1">Note (optional)</label>
+      <input type="text" name="note" placeholder="e.g. Paid via UPI"
+             class="w-full border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500">
+    </div>
+    <button type="submit"
+            class="bg-green-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-green-700 w-full">
+      Record Payment
+    </button>
+  </form>
+</div>
+
+{% if payments %}
+<div class="bg-white rounded-lg shadow-sm border p-4">
+  <h2 class="font-semibold text-gray-700 mb-3">Payments this Month</h2>
+  <div class="space-y-2">
+    {% for p in payments %}
+    <div class="flex items-center justify-between text-sm border-b pb-2 last:border-0">
+      <div>
+        <span class="font-medium text-gray-800">Rs {{ "%.0f"|format(p.amount) }}</span>
+        <span class="text-gray-400 ml-2">{{ p.date.strftime("%d %b %Y") }}</span>
+        {% if p.note %}
+        <span class="text-gray-400 ml-1">&mdash; {{ p.note }}</span>
+        {% endif %}
+      </div>
+      <form method="post" action="/payments/{{ p.id }}/delete" class="inline">
+        <input type="hidden" name="student_id" value="{{ student.id }}">
+        <input type="hidden" name="month" value="{{ view_month }}">
+        <input type="hidden" name="year" value="{{ view_year }}">
+        <button type="submit" class="text-red-400 hover:text-red-600 text-xs"
+                onclick="return confirm('Delete this payment?')">Delete</button>
+      </form>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<div class="mt-6 text-center">
+  <a href="/" class="text-sm text-gray-400 hover:underline">&larr; Back to Students</a>
+</div>
+
+{% endblock %}
