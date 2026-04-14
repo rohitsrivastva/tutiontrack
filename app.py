@@ -72,16 +72,18 @@ def subject_list(
 ):
     subjects = db.query(Subject).order_by(Subject.name).all()
     return templates.TemplateResponse(
+        request,
         "subjects.html",
-        {"request": request, "subjects": subjects, "message": message, "error": error},
+        {"subjects": subjects, "message": message, "error": error},
     )
 
 
 @app.get("/subjects/add", response_class=HTMLResponse)
 def subject_add_form(request: Request):
     return templates.TemplateResponse(
+        request,
         "subject_form.html",
-        {"request": request, "subject": None, "message": "", "error": ""},
+        {"subject": None, "message": "", "error": ""},
     )
 
 
@@ -113,8 +115,9 @@ def subject_edit_form(
     if not subject:
         return _redirect("/subjects", message="Subject+not+found")
     return templates.TemplateResponse(
+        request,
         "subject_form.html",
-        {"request": request, "subject": subject, "message": message, "error": error},
+        {"subject": subject, "message": message, "error": error},
     )
 
 
@@ -163,9 +166,9 @@ def student_list(
         query = query.filter(Student.is_active == True)
     students = query.order_by(Student.name).all()
     return templates.TemplateResponse(
+        request,
         "students.html",
         {
-            "request": request,
             "students": students,
             "show_inactive": show_inactive,
             "message": message,
@@ -182,9 +185,9 @@ def student_add_form(
 ):
     subjects = db.query(Subject).filter(Subject.is_active == True).order_by(Subject.name).all()
     return templates.TemplateResponse(
+        request,
         "student_form.html",
         {
-            "request": request,
             "student": None,
             "subjects": subjects,
             "enrolled": {},
@@ -251,9 +254,9 @@ def student_edit_form(
     enrolled = _fee_map_for_student(db, student_id)
 
     return templates.TemplateResponse(
+        request,
         "student_form.html",
         {
-            "request": request,
             "student": student,
             "subjects": subjects,
             "enrolled": enrolled,
@@ -419,9 +422,9 @@ def student_detail(
         day_subjects.setdefault(a.date.day, []).append(sname)
 
     return templates.TemplateResponse(
+        request,
         "student_detail.html",
         {
-            "request": request,
             "student": student,
             "view_year": view_year,
             "view_month": view_month,
@@ -482,9 +485,9 @@ def attendance_page(
     }
 
     return templates.TemplateResponse(
+        request,
         "attendance.html",
         {
-            "request": request,
             "students": students,
             "view_date": view_date,
             "present_keys": present_keys,
@@ -716,9 +719,9 @@ def summary_page(
         next_month, next_year = view_month + 1, view_year
 
     return templates.TemplateResponse(
+        request,
         "summary.html",
         {
-            "request": request,
             "summary": summary_data,
             "view_year": view_year,
             "view_month": view_month,
